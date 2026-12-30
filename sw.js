@@ -1,4 +1,4 @@
-const CACHE = "goals-fd98e8a7";
+const CACHE = "goals-ace715b8";
 const FILES = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("goals-") && x !== CACHE).map(x => caches.delete(x)))).then(() => clients.claim())));
