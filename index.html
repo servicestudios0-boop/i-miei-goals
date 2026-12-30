@@ -121,6 +121,11 @@ select{background:var(--bg);border:2px solid var(--line);border-radius:14px;heig
 .stats .card{min-width:0}
 .slim .card{padding:4px 10px}
 .slim b{font-size:19px}
+.evening{display:flex;gap:8px}
+.evening textarea{flex:1}
+.evening button{width:96px;flex:none;line-height:1.2;padding:4px 6px}
+blockquote{margin:6px 0;padding:18px 16px;background:var(--soft);border-radius:18px;font-size:21px;font-weight:600;line-height:1.35;text-align:center}
+cite{display:block;margin-top:10px;font-size:13px;font-weight:400;font-style:normal;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -328,6 +333,71 @@ function party(x, y, many) {
   }
 }
 
+/* ---------- fine giornata ---------- */
+// una frase diversa ogni sera; senza autore = scritta per l'app
+const FRASI = [["Domani non ti serve voglia. Ti serve solo cominciare.",""],
+  ["Non è perché le cose sono difficili che non osiamo: è perché non osiamo che sono difficili.","Seneca"],
+  ["La versione comoda di te ha già avuto abbastanza giorni. Domani tocca all'altra.",""],
+  ["Quando la testa dice basta, di solito sei solo all'inizio.",""],
+  ["Mentre si rimanda, la vita passa.","Seneca"],
+  ["Nessuno verrà a farlo al posto tuo. Ottima notizia: dipende da te.",""],
+  ["Fallo stanco, fallo svogliato, ma fallo.",""],
+  ["Nessun vento è favorevole per chi non sa a quale porto andare.","Seneca"],
+  ["La disciplina è mantenere la parola data a te.",""],
+  ["Non devi vincere la settimana. Devi vincere domani mattina.",""],
+  ["Comincia subito a vivere, e considera ogni giorno come una vita intera.","Seneca"],
+  ["Ogni spunta è un voto per la persona che vuoi diventare.",""],
+  ["Le scuse suonano benissimo la sera. Non ascoltarle al mattino.",""],
+  ["Non abbiamo poco tempo: ne perdiamo molto.","Seneca"],
+  ["Il difficile di oggi è il riscaldamento di domani.",""],
+  ["Prepara stasera ciò che ti serve: domani decidi una volta in meno.",""],
+  ["Smetti di discutere su come debba essere una persona di valore: siilo.","Marco Aurelio"],
+  ["La motivazione accende, l'abitudine tiene il motore acceso.",""],
+  ["Un giorno storto è un dato, non un verdetto.",""],
+  ["Ciò che ostacola l'azione la fa avanzare. Quello che sta sulla strada diventa la strada.","Marco Aurelio"],
+  ["Saltare una volta capita. Non lasciare che diventino due.",""],
+  ["Fai la cosa più scomoda per prima. Il resto della giornata è in discesa.",""],
+  ["Quando all'alba ti pesa alzarti, pensa: mi sveglio per fare la mia parte.","Marco Aurelio"],
+  ["Nessuno vede l'allenamento. Tutti vedono cosa diventi.",""],
+  ["Non aspettare di sentirti pronto. Pronto si diventa facendo.",""],
+  ["Di' prima a te stesso chi vuoi essere, poi fai quello che devi.","Epitteto"],
+  ["Cinque minuti fatti battono un'ora solo immaginata.",""],
+  ["Sii testardo sull'obiettivo e gentile con te stesso sul percorso.",""],
+  ["Nessuna grande cosa nasce all'improvviso.","Epitteto"],
+  ["Il tuo futuro si costruisce nei giorni normali.",""],
+  ["Se è facile rimandarlo, è importante proteggerlo.",""],
+  ["Ciò che va imparato per farlo, lo impariamo facendolo.","Aristotele"],
+  ["Confrontati con chi eri ieri. È l'unica gara onesta.",""],
+  ["La costanza è talento che chiunque può allenare.",""],
+  ["Un viaggio di mille miglia comincia con un passo.","Lao Tzu"],
+  ["Il divano sarà ancora lì dopo. Vai.",""],
+  ["Un grande risultato è fatto di tanti giorni che sembravano piccoli.",""],
+  ["La goccia scava la pietra.","Ovidio"],
+  ["Domani, quando suona la sveglia, non trattare. Alzati.",""],
+  ["Chi vuoi essere tra un anno si decide anche domani.",""],
+  ["Chi ha cominciato è già a metà dell'opera.","Orazio"],
+  ["La fatica passa. L'orgoglio di averlo fatto resta.",""],
+  ["Non spezzare la catena: un anello alla volta.",""],
+  ["Possono, perché credono di potere.","Virgilio"],
+  ["Fai oggi quello che renderà domani più leggero. Domani, rifallo.",""],
+  ["Riposare fa parte del piano. Mollare no.",""],
+  ["Volli, sempre volli, fortissimamente volli.","Vittorio Alfieri"],
+  ["Meno promesse, più prove.",""],
+  ["La sfida non è partire forte: è esserci ancora a marzo.",""],
+  ["Ostinato rigore.","Leonardo da Vinci"],
+  ["Chiudi gli occhi sapendo qual è la prima cosa che farai.",""],
+  ["Sei più capace di quanto dica la tua stanchezza.",""]];
+const dayNumber = k => Math.round(parseISO(k) / 864e5);
+function sheetSera() {
+  const k = today(), {n, tot} = units(k), tom = addDays(k, 1), [text, who] = FRASI[dayNumber(k) % FRASI.length], s = streak();
+  const head = weekend(k) ? "Giornata di riposo" : !tot ? "Fine giornata" : n === tot ? "Giornata perfetta" : n*3 >= tot ? "Giornata valida" : "Domani si recupera";
+  return sheetHead(head) + `
+    <span class="mut">${tot ? `Oggi ${n} di ${tot}` : ""}${s ? ` · ${s} ${s === 1 ? "giorno" : "giorni"} di fila` : ""}</span>
+    <blockquote>${esc(text)}${who ? `<cite>${esc(who)}</cite>` : ""}</blockquote>
+    <span class="mut">Domani: ${weekend(tom) ? (holiday(tom) ? "è festa, ricaricati." : "weekend, ricaricati.") : "si riparte, scegli la prima cosa da fare."}</span>
+    <button class="primary" data-act="goodnight">Buonanotte</button>`;
+}
+
 /* ---------- viste ---------- */
 function viewOggi() {
   const t = today(), d = day(selDay), list = goalList();
@@ -342,7 +412,8 @@ function viewOggi() {
     <div class="goals ${shown.length > 5 ? "two" : ""}">${shown.map(g => { const covered = !d.done?.[g.id] && done.get(catOf(g)); return `<label class="goal ${colorOf(g.id)} ${covered ? "covered" : ""}"><input type="checkbox" data-goal="${esc(g.id)}" ${d.done?.[g.id] ? "checked" : ""}><span>${esc(g.name)}${covered ? `<small>${catOf(g) === "Sport" ? "allenamento già fatto" : "già coperto"}</small>` : ""}</span></label>`; }).join("")}</div>
     ${shown.length ? "" : `<button class="primary" data-act="sheet" data-v="goals">Aggiungi il primo goal</button>`}
   </section>
-  <textarea class="note" data-note="${selDay}" id="note-${selDay}" placeholder="${prompts[parseISO(selDay).getDate() % 7]}" aria-label="La frase del giorno" maxlength="2000">${esc(d.note)}</textarea>`;
+  <div class="evening"><textarea class="note" data-note="${selDay}" id="note-${selDay}" placeholder="${prompts[parseISO(selDay).getDate() % 7]}" aria-label="La frase del giorno" maxlength="2000">${esc(d.note)}</textarea>
+  ${selDay === t ? `<button class="${new Date().getHours() >= 19 && !d.closed ? "primary" : ""}" data-act="sheet" data-v="sera">${d.closed ? "✓ Chiusa" : "Chiudi giornata"}</button>` : ""}</div>`;
 }
 
 function viewDiario() {
@@ -472,7 +543,7 @@ function sheetSalute() {
 }
 
 const views = {oggi: viewOggi, diario: viewDiario, grafici: viewGrafici, progressi: viewProgressi, sonno: viewSonno};
-const sheets = {goals: sheetGoals, salute: sheetSalute};
+const sheets = {goals: sheetGoals, salute: sheetSalute, sera: sheetSera};
 const typing = () => { const a = document.activeElement; return a && a.matches("textarea,input:not([type=checkbox])"); };
 let stale = false, lastView = "";
 function render(remote) {
@@ -592,6 +663,7 @@ document.addEventListener("click", e => {
   else if (act === "diary") diaryDay = v;
   else if (act === "sheet") { sheet = v; importMsg = backupMsg = ""; }
   else if (act === "close") sheet = null;
+  else if (act === "goodnight") { sheet = null; saveDay(today(), {closed: true}); }
   else if (act === "export") {
     navigator.clipboard.writeText(JSON.stringify({goals, months}))
       .then(() => { backupMsg = "Copiato."; render(); }, () => { backupMsg = "Non riesco a copiare."; render(); });
