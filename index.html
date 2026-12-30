@@ -102,6 +102,25 @@ label.f{font-size:13px;color:var(--mut);display:block;min-width:0}
 ol{padding-left:20px;margin:0}
 li{margin-bottom:4px}
 .confetti{position:fixed;width:9px;height:14px;border-radius:3px;pointer-events:none;z-index:20}
+:root{--l1:#d3ecdc;--l2:#a3d7b6;--l3:#66b98a;--we:#f2b5b5}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--l1:#2c4737;--l2:#47735a;--l3:#7cc99d;--we:#6e4046}}
+:root[data-theme=dark]{--l1:#2c4737;--l2:#47735a;--l3:#7cc99d;--we:#6e4046}
+nav button{padding:4px 0;font-size:13px}
+select{background:var(--bg);border:2px solid var(--line);border-radius:14px;height:42px;padding:0 6px;font-size:16px;width:104px;flex:none}
+.goal.covered{opacity:.55}
+.goal small{display:block;font-size:11px;color:var(--mut)}
+.year{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 14px}
+.month span{display:block;font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px}
+.month div{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.px{display:block;aspect-ratio:1.2;border-radius:3px;background:var(--line)}
+.px.low{background:var(--card);box-shadow:inset 0 0 0 1.5px var(--l2)}
+.px.l1{background:var(--l1)}.px.l2{background:var(--l2)}.px.l3{background:var(--l3)}.px.we{background:var(--we)}
+.px.now{outline:2px solid var(--acc);outline-offset:0}
+.legend{display:flex;flex-wrap:wrap;gap:2px 9px;margin-top:8px;font-size:12px;color:var(--mut)}
+.legend i{display:inline-block;width:10px;height:10px;margin-right:4px}
+.stats .card{min-width:0}
+.slim .card{padding:4px 10px}
+.slim b{font-size:19px}
 </style>
 </head>
 <body>
@@ -112,6 +131,7 @@ li{margin-bottom:4px}
   <button data-tab="oggi">Oggi</button>
   <button data-tab="diario">Diario</button>
   <button data-tab="grafici">Grafici</button>
+  <button data-tab="progressi">Progressi</button>
   <button data-tab="sonno">Sonno</button>
 </nav>
 </div>
@@ -213,7 +233,7 @@ async function boot() {
 }
 
 /* ---------- stato interfaccia ---------- */
-let tab = "oggi", selDay = today(), selMonth = today().slice(0,7), range = "mese", nightDay = today();
+let selYear = today().slice(0,4), tab = "oggi", selDay = today(), selMonth = today().slice(0,7), range = "mese", nightDay = today();
 let importMsg = "", sheet = null, chartView = "totali", diaryDay = today(), now = today(), backupMsg = "";
 const goalList = () => Object.entries(goals).map(([id,g]) => ({id, ...g})).sort((a,b) => a.order - b.order);
 const shiftMonth = (m, n) => { const d = parseISO(m + "-01"); d.setMonth(d.getMonth()+n); return iso(d).slice(0,7); };
@@ -230,16 +250,56 @@ const monthHead = extra => `<div class="row between">
 // il colore segue il goal (ordine di creazione), anche se altri vengono rimossi
 const colorOf = id => "c" + (goalList().findIndex(g => g.id === id) % 8);
 const filled = k => { const d = day(k); return !!d.note?.trim() || Object.values(d.done ?? {}).some(Boolean); };
+// categoria: ne basta uno per categoria (es. un solo sport al giorno)
+const CATS = ["Sport", "Salute", "Mente", "Studio", "Lavoro", "Casa"];
+const SPORT = /palestra|padel|tennis|calc(io|etto)|corsa|correre|nuoto|piscina|bici|ciclismo|yoga|pilates|cammin|allena|sport|crossfit|basket|pallavolo|boxe|trekking/i;
+const catOf = g => g.cat ?? (SPORT.test(g.name) ? "Sport" : "");
+const born = g => iso(new Date(g.order));
+function units(k) {
+  const d = day(k), all = goalList(), first = all.length ? born(all[0]) : k;
+  const m = new Map();
+  for (const g of all) {
+    const done = !!d.done?.[g.id];
+    const active = !(g.archived && (!g.off || g.off <= k)) && (k < first || born(g) <= k);
+    if (!done && !active) continue;
+    const u = catOf(g) || g.id;
+    m.set(u, m.get(u) || done);
+  }
+  return {n: [...m.values()].filter(Boolean).length, tot: m.size, done: m};
+}
+const weekend = k => parseISO(k).getDay() % 6 === 0;
+function level(k) {
+  if (weekend(k)) return "we";
+  const {n, tot} = units(k);
+  if (!n) return "";
+  return n === tot ? "l3" : n*3 >= tot*2 ? "l2" : n*3 >= tot ? "l1" : "low";
+}
+const valid = k => ["l1","l2","l3"].includes(level(k));
+const firstDay = () => Object.entries(months).flatMap(([m,v]) => Object.keys(v.days ?? {}).map(d => `${m}-${d}`)).sort()[0] ?? today();
+// sabato e domenica non contano e non interrompono la serie
 function streak() {
-  let k = filled(today()) ? today() : addDays(today(), -1), n = 0;
-  while (filled(k)) { n++; k = addDays(k, -1); }
+  const from = firstDay();
+  let k = valid(today()) ? today() : addDays(today(), -1), n = 0;
+  for (; k >= from; k = addDays(k, -1)) {
+    if (weekend(k)) continue;
+    if (!valid(k)) break;
+    n++;
+  }
   return n;
+}
+function bestStreak() {
+  let best = 0, run = 0;
+  for (let k = firstDay(); k <= today(); k = addDays(k, 1)) {
+    if (weekend(k)) continue;
+    if (valid(k)) best = Math.max(best, ++run); else if (k !== today()) run = 0;
+  }
+  return best;
 }
 function hero(n, tot) {
   const p = tot ? Math.round(n/tot*100) : 0, s = streak(), isToday = selDay === today();
   const msg = !tot ? "Scegli il tuo primo goal" : p === 100 ? "Giornata perfetta" : p >= 50 ? (isToday ? "Ci sei quasi" : "Bella giornata")
     : n ? "Ottimo inizio" : isToday ? "Oggi si comincia da qui" : "Cosa hai fatto quel giorno?";
-  const fire = s ? `${s} ${s === 1 ? "giorno" : "giorni"} di fila${filled(today()) ? "" : " · salvala oggi!"}` : "Inizia la tua serie";
+  const fire = s ? `${s} ${s === 1 ? "giorno" : "giorni"} di fila${valid(today()) || weekend(today()) ? "" : " · salvala oggi!"}` : "Inizia la tua serie";
   return `<section class="card hero"><div class="ring" style="--p:${p}"><b>${p}%</b></div>
     <div><div class="big">${msg}</div><span class="pill">${fire}</span></div></section>`;
 }
@@ -263,14 +323,14 @@ function party(x, y, many) {
 function viewOggi() {
   const t = today(), d = day(selDay), list = goalList();
   const shown = list.filter(g => !g.archived || d.done?.[g.id]);
-  const n = shown.filter(g => d.done?.[g.id]).length;
+  const {n, tot, done} = units(selDay);
   return `<div class="row between">
     <button data-act="day" data-n="-1" aria-label="Giorno precedente">‹</button>
     <h1 style="text-align:center">${selDay === t ? "Oggi" : esc(cap(fmt(selDay,{weekday:"long"})))}<div class="mut">${esc(fmt(selDay,{day:"numeric",month:"long",year:"numeric"}))}</div></h1>
     <button data-act="day" data-n="1" aria-label="Giorno successivo" ${selDay >= t ? "disabled" : ""}>›</button></div>
-  ${week()}${hero(n, shown.length)}
-  <section class="card grow"><div class="row between"><h2>I miei goals ${shown.length ? `<span class="mut">${n} di ${shown.length}</span>` : ""}</h2><button class="small" data-act="sheet" data-v="goals">Gestisci</button></div>
-    <div class="goals ${shown.length > 5 ? "two" : ""}">${shown.map(g => `<label class="goal ${colorOf(g.id)}"><input type="checkbox" data-goal="${esc(g.id)}" ${d.done?.[g.id] ? "checked" : ""}><span>${esc(g.name)}</span></label>`).join("")}</div>
+  ${week()}${hero(n, tot)}
+  <section class="card grow"><div class="row between"><h2>I miei goals ${tot ? `<span class="mut">${n} di ${tot}</span>` : ""}</h2><button class="small" data-act="sheet" data-v="goals">Gestisci</button></div>
+    <div class="goals ${shown.length > 5 ? "two" : ""}">${shown.map(g => { const covered = !d.done?.[g.id] && done.get(catOf(g)); return `<label class="goal ${colorOf(g.id)} ${covered ? "covered" : ""}"><input type="checkbox" data-goal="${esc(g.id)}" ${d.done?.[g.id] ? "checked" : ""}><span>${esc(g.name)}${covered ? `<small>${catOf(g) === "Sport" ? "allenamento già fatto" : "già coperto"}</small>` : ""}</span></label>`; }).join("")}</div>
     ${shown.length ? "" : `<button class="primary" data-act="sheet" data-v="goals">Aggiungi il primo goal</button>`}
   </section>
   <textarea class="note" data-note="${selDay}" id="note-${selDay}" placeholder="${prompts[parseISO(selDay).getDate() % 7]}" aria-label="La frase del giorno" maxlength="2000">${esc(d.note)}</textarea>`;
@@ -330,6 +390,28 @@ function viewGrafici() {
   </section>`;
 }
 
+function viewProgressi() {
+  const t = today(), y = selYear, months12 = Array.from({length:12}, (_,i) => `${y}-${pad(i+1)}`);
+  const days = months12.flatMap(monthDays).filter(k => k <= t);
+  const perfect = days.filter(k => level(k) === "l3").length;
+  const names = {we:"weekend", low:"<1/3", l1:"valido", l2:"buono", l3:"perfetto"};
+  const tip = k => {
+    const u = units(k), date = fmt(k,{day:"numeric",month:"long"});
+    return k > t ? date : `${date}: ${u.n} di ${u.tot}${weekend(k) ? " (weekend)" : ""}`;
+  };
+  return `<div class="row between">
+    <button data-act="year" data-n="-1" aria-label="Anno precedente">‹</button>
+    <h1>Il tuo ${y}</h1>
+    <button data-act="year" data-n="1" aria-label="Anno successivo" ${y >= t.slice(0,4) ? "disabled" : ""}>›</button></div>
+  <div class="stats slim"><div class="card"><span class="mut">Serie attuale</span><b>${streak()}</b></div>
+    <div class="card"><span class="mut">Migliore</span><b>${bestStreak()}</b></div>
+    <div class="card"><span class="mut">Perfetti</span><b>${perfect}</b></div></div>
+  <section class="card grow"><div class="year">${months12.map(m => `<div class="month"><span>${esc(fmt(m+"-01",{month:"short"}))}</span><div>${"<i></i>".repeat((parseISO(m+"-01").getDay()+6)%7)}${monthDays(m).map(k =>
+      `<i class="px ${k > t && !weekend(k) ? "" : level(k)} ${k === t ? "now" : ""}" data-tip="${esc(tip(k))}"></i>`).join("")}</div></div>`).join("")}</div>
+    <div class="legend">${["l3","l2","l1","low","we"].map(c => `<span><i class="px ${c}"></i>${esc(names[c])}</span>`).join("")}</div>
+    <div class="mut tip">Tocca un giorno per i dettagli.</div></section>`;
+}
+
 function viewSonno() {
   const mk = monthDays(selMonth), hours = mk.map(k => day(k).sleep?.h || 0), got = hours.filter(Boolean);
   const avg = got.length ? got.reduce((a,b) => a+b, 0) / got.length : 0;
@@ -355,8 +437,9 @@ function sheetGoals() {
     <form class="row" id="add"><input id="newgoal" placeholder="Es. Palestra" maxlength="60" aria-label="Nuovo goal" enterkeyhint="done"><button class="primary">Aggiungi</button></form>
     ${goalList().map(g => `<div class="row">
       <input data-rename="${esc(g.id)}" value="${esc(g.name)}" maxlength="60" aria-label="Nome del goal" ${g.archived ? "disabled" : ""}>
+      <select data-cat="${esc(g.id)}" aria-label="Categoria" ${g.archived ? "disabled" : ""}><option value="">—</option>${CATS.map(c => `<option ${catOf(g) === c ? "selected" : ""}>${c}</option>`).join("")}</select>
       <button data-act="archive" data-id="${esc(g.id)}">${g.archived ? "Ripristina" : "Rimuovi"}</button></div>`).join("")}
-    <p class="mut">Un goal rimosso non compare più nei giorni nuovi, ma lo storico resta.</p>` + (store.local ? `
+    <p class="mut">Tra i goals della stessa categoria ne basta uno al giorno. Un goal rimosso non compare più nei giorni nuovi, ma lo storico resta.</p>` + (store.local ? `
     <h2>Copia di sicurezza</h2>
     <span class="mut">I dati stanno solo su questo dispositivo. Ogni tanto copiali e incollali in Note.</span>
     <button data-act="export">Copia i miei dati</button>
@@ -379,7 +462,7 @@ function sheetSalute() {
     <span class="mut">I nomi delle azioni possono cambiare con la versione di iOS. "A letto" e "Sveglio" non contano come sonno.</span>`;
 }
 
-const views = {oggi: viewOggi, diario: viewDiario, grafici: viewGrafici, sonno: viewSonno};
+const views = {oggi: viewOggi, diario: viewDiario, grafici: viewGrafici, progressi: viewProgressi, sonno: viewSonno};
 const sheets = {goals: sheetGoals, salute: sheetSalute};
 const typing = () => { const a = document.activeElement; return a && a.matches("textarea,input:not([type=checkbox])"); };
 let stale = false, lastView = "";
@@ -449,7 +532,7 @@ addEventListener("pagehide", () => Object.keys(timers).forEach(flush));
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) return Object.keys(timers).forEach(flush);
   // rimasta aperta dalla sera prima: passa al giorno nuovo
-  if (now !== today()) { now = selDay = diaryDay = nightDay = today(); selMonth = now.slice(0,7); render(); }
+  if (now !== today()) { now = selDay = diaryDay = nightDay = today(); selMonth = now.slice(0,7); selYear = now.slice(0,4); render(); }
 });
 
 document.addEventListener("change", e => {
@@ -458,11 +541,12 @@ document.addEventListener("change", e => {
     const box = el.getBoundingClientRect();
     saveDay(selDay, {done: {[el.dataset.goal]: el.checked}});
     if (el.checked) {
-      const all = [...document.querySelectorAll("[data-goal]")].every(c => c.checked);
+      const u = units(selDay), all = u.n === u.tot;
       party(all ? innerWidth/2 : box.x + box.width/2, all ? innerHeight/3 : box.y + box.height/2, all);
     }
     const id = el.dataset.goal; render(); $(`[data-goal="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
   }
+  else if (el.dataset.cat) { saveGoal(el.dataset.cat, {cat: el.value}); render(); }
   else if (el.dataset.rename && el.value.trim()) saveGoal(el.dataset.rename, {name: el.value.trim()});
   else if (el.id === "nday" && el.value && el.value <= today()) { nightDay = el.value; selMonth = nightDay.slice(0,7); el.blur(); render(); }
 });
@@ -494,6 +578,7 @@ document.addEventListener("click", e => {
   else if (act === "pick") selDay = v;
   else if (act === "month") selMonth = shiftMonth(selMonth, +n);
   else if (act === "range") range = v;
+  else if (act === "year") selYear = String(+selYear + +n);
   else if (act === "chart") chartView = v;
   else if (act === "diary") diaryDay = v;
   else if (act === "sheet") { sheet = v; importMsg = backupMsg = ""; }
@@ -511,7 +596,7 @@ document.addEventListener("click", e => {
       $("#restore").value = ""; backupMsg = "Ripristinato.";
     } catch { backupMsg = "Il testo incollato non è una copia valida."; }
   }
-  else if (act === "archive") saveGoal(id, {archived: !goals[id].archived});
+  else if (act === "archive") saveGoal(id, {archived: !goals[id].archived, off: today()});
   else if (act === "import") {
     const count = importSleep($("#paste").value);
     importMsg = count ? `Importate ${count} notti.` : "Non ho riconosciuto nessun dato di sonno.";
